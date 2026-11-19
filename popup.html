@@ -9,7 +9,7 @@
   .head img { width: 26px; height: 26px; }
   .head h1 { flex: 1; }
   .stats { margin-top: 8px; font-size: 12px; }
-  #selected:empty::after { content: "Nothing ticked yet. Pick a region or country below."; color: var(--muted); font-size: 13px; }
+  #selected:empty::after { content: "Choose a region or country below."; color: var(--muted); font-size: 13px; }
   #selected .chip::after { content: " ✕"; opacity: .7; }
   #results { margin-top: 6px; }
   .foot { margin-top: 16px; display: flex; gap: 8px; }
@@ -39,18 +39,18 @@
   <div class="chips" id="seen"></div>
 
   <div class="h2row">
-    <h2>Filtered by location</h2>
+    <h2>Hidden or blurred posts</h2>
     <div class="seg" id="range"><button data-r="today" class="on">Today</button><button data-r="total">All time</button></div>
   </div>
   <div class="counts" id="counts"></div>
 
-  <h2>Posts from ticked places</h2>
+  <h2>Posts from selected places</h2>
   <div class="seg" id="mode">
-    <button data-mode="hide">Don't show</button>
-    <button data-mode="blur">Blur (click to view)</button>
+    <button data-mode="hide">Hide</button>
+    <button data-mode="blur">Blur</button>
   </div>
 
-  <h2>Filtering</h2>
+  <h2>Places to hide or blur posts from</h2>
   <div class="chips" id="selected"></div>
 
   <h2>Regions</h2>
@@ -62,7 +62,7 @@
 
   <h2>Options</h2>
   <label class="check"><input type="checkbox" id="useVia"> Also match "Connected via" (catches some VPN users)</label>
-  <label class="check"><input type="checkbox" id="showTags"> Show location tag next to names</label>
+  <label class="check"><input type="checkbox" id="showTags"> Show locations and check status</label>
   <h2>Never hide these accounts</h2>
   <input type="text" id="allow" placeholder="@handle, @another">
 

@@ -70,7 +70,7 @@ function renderCounts() {
   const rows = Object.entries(src || {}).sort((a, b) => b[1] - a[1]);
   const box = $('counts'); box.textContent = '';
   if (!rows.length) {
-    note(box, 'Nothing filtered ' + (range === 'today' ? 'today' : 'yet') + '.');
+    note(box, 'No posts hidden or blurred ' + (range === 'today' ? 'today' : 'yet') + '.');
     return;
   }
   const max = rows[0][1];
@@ -108,10 +108,10 @@ chrome.storage.local.get(['settings', 'acc', 'stats', 'rl']).then(d => {
   const today = new Date().toISOString().slice(0, 10);
   stats = d.stats || {};
   const hidden = stats.day === today ? (stats.hidden || 0) : 0;
-  $('stats').textContent = `${Object.keys(acc).length.toLocaleString()} accounts checked · ${hidden} posts filtered today`;
+  $('stats').textContent = `${Object.keys(acc).length.toLocaleString()} accounts checked · ${hidden} posts hidden or blurred today`;
   if (d.rl && d.rl > Date.now()) {
     $('rl').hidden = false;
-    $('rl').textContent = `X allows about 50 new account checks every 15 minutes, so it's paused until ${new Date(d.rl).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Accounts already checked are still filtered.`;
+    $('rl').textContent = `X allows about 50 new account checks every 15 minutes. Checks resume at ${new Date(d.rl).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. The extension can still hide or blur posts from accounts it has checked.`;
   }
   render();
 });

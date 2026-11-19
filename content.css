@@ -15,6 +15,43 @@
   pointer-events: auto;
 }
 
+[data-testid="User-Name"] :has(> .xcf-tag-by-name) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.xcf-tag-status {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+  font-weight: 700;
+}
+.xcf-tag-pending {
+  position: relative;
+  border-color: transparent;
+}
+.xcf-tag-pending > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.5px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(var(--xcf-spoke-angle, 0deg)) translateY(-5.6px);
+}
+.xcf-tag-pending > span:nth-child(2) { --xcf-spoke-angle: 45deg; opacity: .88; }
+.xcf-tag-pending > span:nth-child(3) { --xcf-spoke-angle: 90deg; opacity: .76; }
+.xcf-tag-pending > span:nth-child(4) { --xcf-spoke-angle: 135deg; opacity: .64; }
+.xcf-tag-pending > span:nth-child(5) { --xcf-spoke-angle: 180deg; opacity: .54; }
+.xcf-tag-pending > span:nth-child(6) { --xcf-spoke-angle: 225deg; opacity: .48; }
+.xcf-tag-pending > span:nth-child(7) { --xcf-spoke-angle: 270deg; opacity: .42; }
+.xcf-tag-pending > span:nth-child(8) { --xcf-spoke-angle: 315deg; opacity: .36; }
+
 article.xcf-blurred { position: relative; }
 article.xcf-blurred > *:not(.xcf-cover) {
   filter: blur(9px);

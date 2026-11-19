@@ -6,7 +6,7 @@
 
 **Hide or blur X posts and replies from the countries and regions you choose, using X's own "Account based in" info.**
 
-[![Version](https://img.shields.io/github/v/release/techygeekshome/CountryFilterForX?label=version&color=4c9bff)](https://github.com/techygeekshome/CountryFilterForX/releases)
+[![Upstream release](https://img.shields.io/github/v/release/techygeekshome/CountryFilterForX?label=upstream%20release&color=4c9bff)](https://github.com/techygeekshome/CountryFilterForX/releases)
 [![Platform](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge%20%7C%20Firefox-0078d4)](#%EF%B8%8F-download--install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3fb950)](LICENSE)
 [![Made by TechyGeeksHome](https://img.shields.io/badge/made%20by-TechyGeeksHome-b191f2)](https://techygeekshome.info)
@@ -15,6 +15,8 @@
 [Download](#%EF%B8%8F-download--install) · [Features](#-what-it-does) · [Privacy](#-privacy) · [Full guide](https://techygeekshome.info/browser-extensions/country-filter-for-x/) · [License](#-license)
 
 </div>
+
+This is a fork of [Country Filter for X by TechyGeeksHome](https://github.com/techygeekshome/CountryFilterForX), released under [GPL-3.0](LICENSE). Modified on November 18, 2026 to show the status of location checks, improve retries, and clarify the Hide and Blur controls.
 
 ---
 
@@ -42,27 +44,27 @@ The full guide, with every step explained, is on [TechyGeeksHome](https://techyg
 ## ✨ What it does
 
 - **Hides posts and replies** from accounts based in the countries or regions you tick. Or **blurs** them instead, with a Show button.
-- **Location tag next to every name**, so you can see where accounts are based as you scroll.
-- **Seen on your feed**: every location it has come across, with counts. Click one to filter it.
-- **Filtered by location**: how many posts it has filtered from each place, today and all time.
-- **Regions as well as countries.** Some accounts only show a region, like "Africa", so you can filter a whole region in one go.
-- **"Connected via" match** (optional): also filters by the app store an account signed up from, which catches some accounts using a VPN to look like they're somewhere else.
+- **Location tags** show where accounts are based. An icon shows when a check is pending, fails, or returns no location.
+- **Seen on your feed** lists locations the extension has found, with counts. Select a place to hide or blur posts from it.
+- **Hidden or blurred posts** shows counts by location for today and all time.
+- **Regions as well as countries.** Select a region to hide or blur posts from that region and its countries.
+- **"Connected via" match** can also hide or blur posts based on the account's app store location.
 - **Never hide list** for accounts you always want to see.
 - **Collected accounts page** (optional): every account it has checked, by location, with a one-click **Block** button. Blocks go on your X account, so they also apply in the X phone app.
 
 ## 🚫 What it won't do
 
 - It isn't 100% accurate. It uses the location X shows, which can be wrong (for example, because of VPNs).
-- It can't filter the X phone app. Only accounts you block carry over to the app.
+- Hiding and blurring apply in your browser. Blocks also apply in the X phone app.
 - It doesn't block anyone on its own. Blocking is one click per account, on purpose.
 
 ## 💡 Good to know
 
-X allows about 50 account lookups every 15 minutes. Country Filter for X only looks up posts that are on your screen, stops just before the limit and remembers every account for 30 days, so after a day or so most of your feed is already known. Accounts it already knows are filtered straight away, even while lookups are paused.
+X allows about 50 account lookups every 15 minutes. Country Filter for X only looks up posts that are on your screen, stops just before the limit and remembers every account for 30 days, so after a day or so most of your feed is already known. It can still hide or blur posts from accounts it has checked while lookups are paused.
 
 ## ⬇️ Download & install
 
-Pick the download for your browser from the [latest release](https://github.com/techygeekshome/CountryFilterForX/releases/latest).
+To install this fork, follow [Build it yourself](#build-it-yourself) first. The [upstream release](https://github.com/techygeekshome/CountryFilterForX/releases/latest) contains the original project's packages.
 
 | Browser | Download |
 |---|---|
@@ -94,8 +96,8 @@ The code in this repo is the Chromium version. `manifest.firefox.json` is the Fi
 ## 🧭 How to use
 
 1. Sign in to x.com and scroll your feed for a minute. Location tags appear next to names.
-2. Click the Country Filter for X icon. Tick a region, a place under **Seen on your feed**, or type a country.
-3. Pick **Don't show** or **Blur**. Posts from those places disappear straight away.
+2. Click the Country Filter for X icon. Select a region, a place under **Seen on your feed**, or search for a country and select it.
+3. Select **Hide** or **Blur**. The extension applies that choice to posts from the selected places.
 4. Click **Collected accounts** to see every account it has checked, and block any you want.
 
 ## ⚙️ How it works
@@ -105,9 +107,13 @@ The code in this repo is the Chromium version. `manifest.firefox.json` is the Fi
 - `regions.js` maps countries to regions, so ticking a region also matches its countries.
 - The Collected accounts page (`list.html`) asks your open x.com tab to block an account only when you click Block.
 
+### Diagnose slow account checks
+
+Open the developer console in the X tab and enable **Verbose** messages. Search for `Country Filter for X`. Each check records its time in the queue, request time, result, and any rate-limit pause. The logs stay in the tab and omit account handles and credentials.
+
 ## 🔒 Privacy
 
-Country Filter for X has no account, no analytics and no servers. It only talks to x.com, using your own session. Your settings, the accounts it has checked and the filter counts are stored in your own browser. See [PRIVACY.md](PRIVACY.md).
+Country Filter for X has no account, no analytics and no servers. It only talks to x.com, using your own session. Your browser stores your settings, checked accounts and counts of hidden or blurred posts. See [PRIVACY.md](PRIVACY.md).
 
 ## ☕ Support
 

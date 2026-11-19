@@ -64,6 +64,12 @@
   // ---------- lookup queue (gentle on X's rate limit) ----------
   const MAX_CONCURRENT = 1;
   const GAP_MS = 1200;
+  const LOOKUP_TIMEOUT_MS = 15_000;
+  const HTTP_UNAUTHORIZED = 401;
+  const HTTP_FORBIDDEN = 403;
+  const HTTP_NOT_FOUND = 404;
+  const HTTP_TOO_MANY_REQUESTS = 429;
+  const RATE_LIMIT_FALLBACK_MS = 5 * 60_000;
   let active = 0, lastStart = 0, rateLimitedUntil = 0;
   const queue = [];
   const pending = new Map();
@@ -82,48 +88,66 @@
     }
   }
 
+  async function fetchAccount(handle, key) {
+    // Abort the request and response read so one stalled check cannot hold the queue.
+    const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+    try {
+      const h = headers();
+      if (!h) return { error: 'auth' };
+      const vars = encodeURIComponent(JSON.stringify({ screenName: handle }));
+      const r = await origFetch.call(window, `/i/api/graphql/${queryId}/AboutAccountQuery?variables=${vars}`, {
+        method: 'GET', credentials: 'include', headers: { ...h, 'accept-language': 'en-US,en;q=0.9' }, signal
+      });
+      const { status } = r;
+      const resetAt = Number(r.headers.get('x-rate-limit-reset')) * 1000;
+      if (status === HTTP_TOO_MANY_REQUESTS) {
+        rateLimitedUntil = resetAt > Date.now() ? resetAt : Date.now() + RATE_LIMIT_FALLBACK_MS;
+        return { error: 'ratelimit', status, until: rateLimitedUntil };
+      }
+      // Pause when X reports one check left to avoid using its full quota.
+      const remaining = r.headers.get('x-rate-limit-remaining');
+      if (remaining !== null && Number(remaining) <= 1 && resetAt > Date.now()) rateLimitedUntil = resetAt;
+      if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
+        captured = null;
+        return { error: 'auth', status };
+      }
+      if (!r.ok) return { error: status === HTTP_NOT_FOUND ? 'notfound' : 'network', status };
+      const data = await r.json();
+      const user = data && data.data && data.data.user_result_by_screen_name && data.data.user_result_by_screen_name.result;
+      if (!user) return { error: 'notfound', status };
+      const sn = (user.core && user.core.screen_name) || handle;
+      if (sn.toLowerCase() !== key) return { error: 'mismatch', status };
+      const about = user.about_profile || {};
+      return {
+        ok: true,
+        status,
+        handle: sn,
+        name: (user.core && user.core.name) || '',
+        loc: about.account_based_in || '',
+        via: about.source || ''
+      };
+    } catch (_) {
+      return { error: signal.aborted ? 'request-timeout' : 'network' };
+    }
+  }
+
   function lookup(handle) {
     const key = handle.toLowerCase();
     if (pending.has(key)) return pending.get(key);
+    const queuedAt = performance.now();
     const p = new Promise(resolve => {
       queue.push(async (skipped) => {
-        if (skipped) return resolve({ error: 'skipped' });
-        if (Date.now() < rateLimitedUntil) return resolve({ error: 'ratelimit', until: rateLimitedUntil });
-        const h = headers();
-        if (!h) return resolve({ error: 'auth' });
-        const vars = encodeURIComponent(JSON.stringify({ screenName: handle }));
-        try {
-          const r = await origFetch.call(window, `/i/api/graphql/${queryId}/AboutAccountQuery?variables=${vars}`, {
-            method: 'GET', credentials: 'include', headers: { ...h, 'accept-language': 'en-US,en;q=0.9' }
-          });
-          if (r.status === 429) {
-            const reset = Number(r.headers.get('x-rate-limit-reset')) * 1000;
-            rateLimitedUntil = reset > Date.now() ? reset : Date.now() + 5 * 60 * 1000;
-            return resolve({ error: 'ratelimit', until: rateLimitedUntil });
-          }
-          // X allows about 50 lookups per 15 minutes. Stop just before the
-          // limit instead of hitting it.
-          const left = Number(r.headers.get('x-rate-limit-remaining'));
-          const resetAt = Number(r.headers.get('x-rate-limit-reset')) * 1000;
-          if (Number.isFinite(left) && left <= 1 && resetAt > Date.now()) rateLimitedUntil = resetAt;
-          if (r.status === 401 || r.status === 403) { captured = null; return resolve({ error: 'auth' }); }
-          if (!r.ok) return resolve({ error: r.status === 404 ? 'notfound' : 'network' });
-          const data = await r.json();
-          const user = data && data.data && data.data.user_result_by_screen_name && data.data.user_result_by_screen_name.result;
-          if (!user) return resolve({ error: 'notfound' });
-          const sn = (user.core && user.core.screen_name) || handle;
-          if (sn.toLowerCase() !== key) return resolve({ error: 'mismatch' });
-          const about = user.about_profile || {};
-          resolve({
-            ok: true,
-            handle: sn,
-            name: (user.core && user.core.name) || '',
-            loc: about.account_based_in || '',
-            via: about.source || ''
-          });
-        } catch (e) {
-          resolve({ error: 'network' });
-        }
+        const startedAt = performance.now();
+        const result = skipped ? { error: 'skipped' } : await fetchAccount(handle, key);
+        console.debug('[Country Filter for X] Account check', {
+          result: result.error || 'ok',
+          httpStatus: result.status,
+          hasAccountLocation: result.ok ? Boolean(result.loc) : undefined,
+          queueMs: Math.round(startedAt - queuedAt),
+          requestMs: Math.round(performance.now() - startedAt),
+          pauseMs: Math.max(0, rateLimitedUntil - Date.now())
+        });
+        resolve(result);
       });
       pump();
     }).finally(() => pending.delete(key));
@@ -140,7 +164,7 @@
         headers: { ...h, 'content-type': 'application/x-www-form-urlencoded' },
         body: 'screen_name=' + encodeURIComponent(handle)
       });
-      if (r.status === 429) return { error: 'ratelimit' };
+      if (r.status === HTTP_TOO_MANY_REQUESTS) return { error: 'ratelimit' };
       if (!r.ok) return { error: 'http ' + r.status };
       return { ok: true };
     } catch (e) {

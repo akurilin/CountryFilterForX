@@ -4,17 +4,32 @@
   const R = window.XCF_REGIONS;
   const CACHE_DAYS = 30;
   const CACHE_MAX = 25000;
+  const BRIDGE_TIMEOUT_MS = 120_000;
+  const SKIPPED_RETRY_MS = 1_000;
+  const RATE_LIMIT_FALLBACK_MS = 5 * 60_000;
+  const LOOKUP_RETRY_MS = 2 * 60_000;
+  const NOT_FOUND_RETRY_MS = 60 * 60_000;
+  const SPINNER_SPOKES = 8;
+  const AUTHOR_HEADER = '[data-testid="User-Name"]';
+  const PROFILE_PATH = /^\/([A-Za-z0-9_]{1,15})$/;
+  const LOOKUP_STATUS = {
+    PENDING: { text: '', label: 'Checking account location' },
+    WAITING: { text: 'Waiting to retry', label: 'Waiting to retry the location check' },
+    FAILED: { text: '!', label: 'Location check failed. The extension will retry.' },
+    UNAVAILABLE: { text: '?', label: 'X did not provide an account location' }
+  };
 
   let settings = {
     enabled: true,
     mode: 'hide',        // 'hide' | 'blur'
     selected: [],        // region names, countries or exact labels
     useVia: true,        // also match on "Connected via"
-    showTags: true,      // small location tag next to names
+    showTags: true,      // location and check status next to names
     allow: []            // handles that are never hidden
   };
   let cache = {};        // handle(lower) -> { h, n, l, v, t, b }
-  const failed = new Map(); // handle -> retry-after time
+  const pendingLookups = new Map(); // handle -> posts using the current request
+  const lookupRetries = new Map(); // handle -> retry time and status
   let dirty = false;
   let myHandle = null;
 
@@ -31,9 +46,18 @@
   function ask(type, handle) {
     return new Promise(resolve => {
       const id = ++reqId;
-      waiting.set(id, resolve);
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        if (type === 'lookup') {
+          console.debug('[Country Filter for X] No reply to account check', { waitMs: BRIDGE_TIMEOUT_MS });
+        }
+        resolve({ error: 'timeout' });
+      }, BRIDGE_TIMEOUT_MS);
+      waiting.set(id, res => {
+        clearTimeout(timer);
+        resolve(res);
+      });
       window.dispatchEvent(new CustomEvent('xcf-req', { detail: JSON.stringify({ id, type, handle }) }));
-      setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); resolve({ error: 'timeout' }); } }, 120000);
     });
   }
 
@@ -96,20 +120,33 @@
   }
 
   // ---------- DOM ----------
+  function authorLink(header) {
+    return Array.from(header.querySelectorAll('a[href^="/"]'))
+      .find(link => PROFILE_PATH.test(link.getAttribute('href')));
+  }
+
   function authorHandle(article) {
-    const box = article.querySelector('[data-testid="User-Name"]');
-    if (!box) return null;
-    for (const a of box.querySelectorAll('a[href^="/"]')) {
-      const m = a.getAttribute('href').match(/^\/([A-Za-z0-9_]{1,15})$/);
-      if (m) return m[1];
-    }
-    return null;
+    const header = article.querySelector(AUTHOR_HEADER);
+    const link = header && authorLink(header);
+    return link ? link.getAttribute('href').slice(1) : null;
   }
 
   function findMyHandle() {
     const a = document.querySelector('[data-testid="AppTabBar_Profile_Link"]');
-    const m = a && a.getAttribute('href') && a.getAttribute('href').match(/^\/([A-Za-z0-9_]{1,15})$/);
+    const m = a?.getAttribute('href')?.match(PROFILE_PATH);
     if (m) myHandle = m[1].toLowerCase();
+  }
+
+  function isOpenedPost(article) {
+    return article.getAttribute('tabindex') === '-1' && /\/status\//.test(location.pathname);
+  }
+
+  function tagRow(article, header) {
+    if (!isOpenedPost(article) && getComputedStyle(header).flexDirection !== 'column') return header;
+    // In a stacked header, the first profile link holds the display name.
+    const name = authorLink(header);
+    if (!name) return header;
+    return name.parentElement === header ? name : name.parentElement;
   }
 
   function clear(article) {
@@ -128,32 +165,62 @@
     return parts.join(' · ');
   }
 
-  function addTag(article, entry) {
+  function addTag(article, text, title, status) {
     if (!settings.showTags) return;
-    const text = tagText(entry);
-    if (!text) return;
-    const box = article.querySelector('[data-testid="User-Name"]');
-    if (!box || box.querySelector('.xcf-tag')) return;
+    const header = article.querySelector(AUTHOR_HEADER);
+    if (!header) return;
+    const row = tagRow(article, header);
+    const previous = header.querySelector('.xcf-tag');
+    // Keep the tag in place when a viewport retry reports the same status.
+    if (previous?.parentElement === row && previous.title === title && previous.textContent === text) return;
     const tag = document.createElement('span');
     tag.className = 'xcf-tag';
+    if (row !== header) tag.classList.add('xcf-tag-by-name');
     tag.textContent = text;
-    tag.title = 'Account based in: ' + (entry.l || 'unknown') + (entry.v ? '\nConnected via: ' + entry.v : '');
-    box.appendChild(tag);
+    tag.title = title;
+    if (status && status !== LOOKUP_STATUS.WAITING) {
+      tag.classList.add('xcf-tag-status');
+      if (status === LOOKUP_STATUS.PENDING) {
+        // Draw the sunflower with fixed spokes so it stays still in the feed.
+        tag.classList.add('xcf-tag-pending');
+        for (let i = 0; i < SPINNER_SPOKES; i++) tag.appendChild(document.createElement('span'));
+      }
+      tag.setAttribute('role', 'img');
+      tag.setAttribute('aria-label', title);
+    }
+    if (previous?.parentElement === row) previous.replaceWith(tag);
+    else {
+      previous?.remove();
+      row.appendChild(tag);
+    }
+  }
+
+  function showLookupStatus(article, status) {
+    if (settings.enabled) addTag(article, status.text, status.label, status);
   }
 
   function apply(article) {
     const handle = article.dataset.xcfH;
     if (!handle) return;
-    const entry = cache[handle.toLowerCase()];
+    const key = handle.toLowerCase();
+    const entry = cache[key];
     clear(article);
-    if (!entry) return;
-    addTag(article, entry);
+    if (!settings.enabled) return;
+    if (!entry) {
+      const status = pendingLookups.get(key)?.has(article) ? LOOKUP_STATUS.PENDING : lookupRetries.get(key)?.status;
+      if (status && article.__xcfWatched) showLookupStatus(article, status);
+      return;
+    }
+    const text = tagText(entry);
+    if (text) {
+      const title = 'Account based in: ' + (entry.l || 'unknown') + (entry.v ? '\nConnected via: ' + entry.v : '');
+      addTag(article, text, title);
+    } else showLookupStatus(article, LOOKUP_STATUS.UNAVAILABLE);
     if (article.dataset.xcfShown === handle) return; // user clicked "Show"
     const why = verdict(entry);
     if (!why) return;
     // Never hide the main post you deliberately opened.
-    const isFocal = article.getAttribute('tabindex') === '-1' && /\/status\//.test(location.pathname);
-    if (isFocal) return;
+    if (isOpenedPost(article)) return;
 
     if (settings.mode === 'hide') {
       const cell = article.closest('[data-testid="cellInnerDiv"]');
@@ -164,7 +231,7 @@
       const cover = document.createElement('div');
       cover.className = 'xcf-cover';
       const label = document.createElement('span');
-      label.textContent = 'Filtered: ' + why;
+      label.textContent = 'Blurred · ' + why;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = 'Show';
@@ -179,46 +246,66 @@
     if (article.dataset.xcfCounted !== handle) { article.dataset.xcfCounted = handle; bumpHidden(why); }
   }
 
-  const waitingArticles = new Map(); // handle(lower) -> Set(article)
-
-  async function resolve(handle) {
+  async function checkAccount(article, handle) {
     const key = handle.toLowerCase();
-    if (cache[key]) return;
-    if ((failed.get(key) || 0) > Date.now()) return;
-    if (waitingArticles.has(key) && waitingArticles.get(key).__busy) return;
-    const set = waitingArticles.get(key) || new Set();
-    set.__busy = true;
-    waitingArticles.set(key, set);
+    const retry = lookupRetries.get(key);
+    if (retry && retry.at > Date.now()) {
+      showLookupStatus(article, retry.status);
+      return;
+    }
+    showLookupStatus(article, LOOKUP_STATUS.PENDING);
+    const pending = pendingLookups.get(key);
+    if (pending) {
+      pending.add(article);
+      return;
+    }
+
+    // Each attempt records the current posts so a successful retry updates them.
+    const articles = new Set([article]);
+    pendingLookups.set(key, articles);
     const res = await ask('lookup', handle);
-    set.__busy = false;
-    if (res && res.ok) {
+    pendingLookups.delete(key);
+    if (res?.ok) {
       const old = cache[key] || {};
       cache[key] = { h: res.handle, n: res.name, l: res.loc, v: res.via, t: Date.now(), b: old.b || 0 };
+      lookupRetries.delete(key);
       saveSoon();
-    } else if (res && res.error === 'skipped') {
-      failed.set(key, Date.now() + 1000);
-    } else if (res && res.error === 'ratelimit') {
-      failed.set(key, res.until || Date.now() + 300000);
-      chrome.storage.local.set({ rl: res.until || Date.now() + 300000 }).catch(() => {});
+    } else if (res?.error === 'skipped') {
+      lookupRetries.set(key, { at: Date.now() + SKIPPED_RETRY_MS, status: LOOKUP_STATUS.WAITING });
+    } else if (res?.error === 'ratelimit') {
+      const at = res.until || Date.now() + RATE_LIMIT_FALLBACK_MS;
+      lookupRetries.set(key, { at, status: LOOKUP_STATUS.WAITING });
+      chrome.storage.local.set({ rl: at }).catch(() => {});
     } else {
-      failed.set(key, Date.now() + (res && res.error === 'notfound' ? 3600000 : 120000));
+      const at = Date.now() + (res?.error === 'notfound' ? NOT_FOUND_RETRY_MS : LOOKUP_RETRY_MS);
+      lookupRetries.set(key, { at, status: LOOKUP_STATUS.FAILED });
     }
-    for (const art of set) if (art.isConnected && art.dataset.xcfH && art.dataset.xcfH.toLowerCase() === key) apply(art);
-    waitingArticles.delete(key);
+
+    for (const art of articles) {
+      if (!art.isConnected || art.dataset.xcfH?.toLowerCase() !== key) continue;
+      if (res?.ok) finishArticle(art);
+      else showLookupStatus(art, lookupRetries.get(key).status);
+    }
+  }
+
+  function finishArticle(article) {
+    viewport.unobserve(article);
+    article.__xcfWatched = false;
+    article.dataset.xcfDone = '1';
+    apply(article);
   }
 
   // Look accounts up only when their post is on screen or about to be.
   const viewport = new IntersectionObserver(items => {
+    if (!settings.enabled) return;
     for (const it of items) {
       if (!it.isIntersecting) continue;
       const art = it.target;
       const handle = art.dataset.xcfH;
       if (!handle) continue;
       const key = handle.toLowerCase();
-      if (cache[key]) { viewport.unobserve(art); art.__xcfWatched = false; art.dataset.xcfDone = '1'; apply(art); continue; }
-      resolve(handle).then(() => {
-        if (cache[key]) { viewport.unobserve(art); art.__xcfWatched = false; art.dataset.xcfDone = '1'; }
-      });
+      if (cache[key]) finishArticle(art);
+      else checkAccount(art, handle);
     }
   }, { rootMargin: '400px 0px' });
 
@@ -237,17 +324,14 @@
       if (!handle) continue;
       if (art.dataset.xcfH !== handle) {
         if (art.dataset.xcfH) { clear(art); delete art.dataset.xcfShown; }
+        delete art.dataset.xcfDone;
         art.dataset.xcfH = handle;
       } else if (art.dataset.xcfDone === '1') continue;
       const key = handle.toLowerCase();
       const entry = cache[key];
       if (entry && Date.now() - (entry.t || 0) < CACHE_DAYS * 86400000) {
-        art.dataset.xcfDone = '1';
-        apply(art);
+        finishArticle(art);
       } else {
-        const set = waitingArticles.get(key) || new Set();
-        set.add(art);
-        waitingArticles.set(key, set);
         if (entry) delete cache[key]; // stale, refresh
         if (!art.__xcfWatched) { art.__xcfWatched = true; viewport.observe(art); }
       }

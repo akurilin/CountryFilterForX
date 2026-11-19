@@ -8,7 +8,7 @@ Country Filter for X is a free browser extension from TechyGeeksHome. It hides o
 Everything is kept in your own browser, using the browser's extension storage:
 - your chosen countries and regions, and your settings
 - a cache of accounts it has checked (handle, display name, "Account based in", "Connected via", when it was checked, and whether you blocked it from the extension)
-- counts of how many posts were filtered from each location
+- counts of hidden or blurred posts from each location
 
 Cached accounts expire after 30 days. Removing the extension deletes all of it.
 
