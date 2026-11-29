@@ -15,6 +15,12 @@
   pointer-events: auto;
 }
 
+.xcf-tag-filtered {
+  background-color: #b42318;
+  color: #fff;
+  border-color: transparent;
+}
+
 [data-testid="User-Name"] :has(> .xcf-tag-by-name) {
   display: flex;
   flex-direction: row;

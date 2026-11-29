@@ -165,7 +165,7 @@
     return parts.join(' · ');
   }
 
-  function addTag(article, text, title, status) {
+  function addTag(article, text, title, { status, highlight = false } = {}) {
     if (!settings.showTags) return;
     const header = article.querySelector(AUTHOR_HEADER);
     if (!header) return;
@@ -176,6 +176,7 @@
     const tag = document.createElement('span');
     tag.className = 'xcf-tag';
     if (row !== header) tag.classList.add('xcf-tag-by-name');
+    if (highlight) tag.classList.add('xcf-tag-filtered');
     tag.textContent = text;
     tag.title = title;
     if (status && status !== LOOKUP_STATUS.WAITING) {
@@ -196,7 +197,7 @@
   }
 
   function showLookupStatus(article, status) {
-    if (settings.enabled) addTag(article, status.text, status.label, status);
+    if (settings.enabled) addTag(article, status.text, status.label, { status });
   }
 
   function apply(article) {
@@ -211,16 +212,18 @@
       if (status && article.__xcfWatched) showLookupStatus(article, status);
       return;
     }
+    const why = verdict(entry);
+    const opened = isOpenedPost(article);
+    // Mark the filter match on the tag so the opened post stays readable.
+    const highlight = opened && Boolean(why);
     const text = tagText(entry);
     if (text) {
-      const title = 'Account based in: ' + (entry.l || 'unknown') + (entry.v ? '\nConnected via: ' + entry.v : '');
-      addTag(article, text, title);
+      const title = 'Account based in: ' + (entry.l || 'unknown')
+        + (entry.v ? '\nConnected via: ' + entry.v : '')
+        + (highlight ? '\nMatches your feed filter' : '');
+      addTag(article, text, title, { highlight });
     } else showLookupStatus(article, LOOKUP_STATUS.UNAVAILABLE);
-    if (article.dataset.xcfShown === handle) return; // user clicked "Show"
-    const why = verdict(entry);
-    if (!why) return;
-    // Never hide the main post you deliberately opened.
-    if (isOpenedPost(article)) return;
+    if (!why || opened || article.dataset.xcfShown === handle) return;
 
     if (settings.mode === 'hide') {
       const cell = article.closest('[data-testid="cellInnerDiv"]');
