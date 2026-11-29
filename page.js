@@ -70,19 +70,39 @@
   const HTTP_NOT_FOUND = 404;
   const HTTP_TOO_MANY_REQUESTS = 429;
   const RATE_LIMIT_FALLBACK_MS = 5 * 60_000;
+  const MAX_PUMP_WAIT_MS = 60_000;
+  const MAX_QUEUED = 25;
+  // Rechecks of expired accounts only run while X reports more than this many
+  // checks left, so new accounts on screen always have allowance to spare.
+  const REFRESH_RESERVE = 10;
+  const REFRESH_PRIORITY = 'refresh'; // matches LOOKUP_PRIORITY.REFRESH in content.js
   let active = 0, lastStart = 0, rateLimitedUntil = 0;
-  const queue = [];
+  let quotaLeft = null, quotaResetAt = 0; // from X's x-rate-limit-* headers
+  // Two queues: accounts never checked before, and rechecks of expired ones.
+  //   queue        ──┐
+  //                  ├─> pump: new first; rechecks only when the queue is empty
+  //   refreshQueue ──┘         and the allowance is above REFRESH_RESERVE
+  const queue = [], refreshQueue = [];
   const pending = new Map();
 
+  function spareQuota() {
+    return quotaLeft === null || Date.now() >= quotaResetAt || quotaLeft > REFRESH_RESERVE;
+  }
+
   function pump() {
-    while (active < MAX_CONCURRENT && queue.length) {
-      if (Date.now() < rateLimitedUntil) { setTimeout(pump, Math.min(rateLimitedUntil - Date.now() + 50, 60000)); return; }
+    while (active < MAX_CONCURRENT && (queue.length || refreshQueue.length)) {
+      if (Date.now() < rateLimitedUntil) { setTimeout(pump, Math.min(rateLimitedUntil - Date.now() + 50, MAX_PUMP_WAIT_MS)); return; }
       const wait = lastStart + GAP_MS - Date.now();
       if (wait > 0) { setTimeout(pump, wait); return; }
       // Newest first (what you are looking at now). Drop old backlog so the
       // 50-per-15-minutes allowance isn't spent on posts you scrolled past.
-      while (queue.length > 25) queue.shift()(true);
-      const job = queue.pop();
+      while (queue.length > MAX_QUEUED) queue.shift()(true);
+      while (refreshQueue.length > MAX_QUEUED) refreshQueue.shift()(true);
+      let job = queue.pop();
+      if (!job) {
+        if (!spareQuota()) { setTimeout(pump, Math.min(quotaResetAt - Date.now() + 50, MAX_PUMP_WAIT_MS)); return; }
+        job = refreshQueue.pop();
+      }
       active++; lastStart = Date.now();
       job().finally(() => { active--; pump(); });
     }
@@ -102,10 +122,12 @@
       const resetAt = Number(r.headers.get('x-rate-limit-reset')) * 1000;
       if (status === HTTP_TOO_MANY_REQUESTS) {
         rateLimitedUntil = resetAt > Date.now() ? resetAt : Date.now() + RATE_LIMIT_FALLBACK_MS;
+        quotaLeft = 0; quotaResetAt = rateLimitedUntil;
         return { error: 'ratelimit', status, until: rateLimitedUntil };
       }
       // Pause when X reports one check left to avoid using its full quota.
       const remaining = r.headers.get('x-rate-limit-remaining');
+      if (remaining !== null && resetAt > Date.now()) { quotaLeft = Number(remaining); quotaResetAt = resetAt; }
       if (remaining !== null && Number(remaining) <= 1 && resetAt > Date.now()) rateLimitedUntil = resetAt;
       if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
         captured = null;
@@ -131,16 +153,17 @@
     }
   }
 
-  function lookup(handle) {
+  function lookup(handle, refresh = false) {
     const key = handle.toLowerCase();
     if (pending.has(key)) return pending.get(key);
     const queuedAt = performance.now();
     const p = new Promise(resolve => {
-      queue.push(async (skipped) => {
+      (refresh ? refreshQueue : queue).push(async (skipped) => {
         const startedAt = performance.now();
         const result = skipped ? { error: 'skipped' } : await fetchAccount(handle, key);
         console.debug('[Country Filter for X] Account check', {
           result: result.error || 'ok',
+          refresh,
           httpStatus: result.status,
           hasAccountLocation: result.ok ? Boolean(result.loc) : undefined,
           queueMs: Math.round(startedAt - queuedAt),
@@ -176,7 +199,7 @@
     let req;
     try { req = JSON.parse(ev.detail); } catch (_) { return; }
     let res;
-    if (req.type === 'lookup') res = await lookup(req.handle);
+    if (req.type === 'lookup') res = await lookup(req.handle, req.priority === REFRESH_PRIORITY);
     else if (req.type === 'block') res = await block(req.handle);
     else return;
     window.dispatchEvent(new CustomEvent('xcf-res', { detail: JSON.stringify({ id: req.id, res }) }));

@@ -10,7 +10,7 @@ Everything is kept in your own browser, using the browser's extension storage:
 - a cache of accounts it has checked (handle, display name, "Account based in", "Connected via", when it was checked, and whether you blocked it from the extension)
 - counts of hidden or blurred posts from each location
 
-Cached accounts expire after 30 days. Removing the extension deletes all of it.
+Cached accounts are rechecked after 6 months, or after 1 week if X showed no location. The extension keeps at most 25,000 accounts and drops the oldest first. Removing the extension deletes all of it.
 
 ## What it sends, and where
 The extension only talks to x.com, using your own signed-in session:

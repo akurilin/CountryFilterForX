@@ -50,7 +50,7 @@ Hide X posts and replies from the countries or regions you choose. X shows where
 
 ## 💡 Good to know
 
-X allows about 50 account lookups every 15 minutes. Country Filter for X only looks up posts that are on your screen, stops just before the limit and remembers every account for 30 days, so after a day or so most of your feed is already known. It can still hide or blur posts from accounts it has checked while lookups are paused.
+X allows about 50 account lookups every 15 minutes. Country Filter for X only looks up posts that are on your screen, stops just before the limit and remembers every account it checks for 6 months (1 week when X shows no location), so after a day or so most of your feed is already known. When a saved account is due for a recheck, it keeps using what it knows and rechecks only when there are lookups to spare, after any new accounts. It can still hide or blur posts from accounts it has checked while lookups are paused.
 
 ## ⬇️ Download & install
 

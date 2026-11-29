@@ -2,7 +2,18 @@
 // and hides or blurs posts from the countries / regions you ticked.
 (() => {
   const R = window.XCF_REGIONS;
-  const CACHE_DAYS = 30;
+  const DAY_MS = 86_400_000;
+  // Where an account is based rarely changes, so known locations are kept for a
+  // long time. Handles can be renamed and reused, so entries still expire.
+  const KNOWN_LOCATION_MAX_AGE_MS = 180 * DAY_MS;
+  // X may add a location later, so "no location" answers are rechecked sooner.
+  const NO_LOCATION_MAX_AGE_MS = 7 * DAY_MS;
+  // A failed recheck waits this long before the next try; the old entry stays in use.
+  const REFRESH_RETRY_MS = 10 * 60_000;
+  // Rechecks wait behind new accounts and X's allowance (15-minute windows), so
+  // give them longer than a normal check before giving up on the reply.
+  const REFRESH_BRIDGE_TIMEOUT_MS = 20 * 60_000;
+  const LOOKUP_PRIORITY = { NEW: 'new', REFRESH: 'refresh' };
   const CACHE_MAX = 25000;
   const BRIDGE_TIMEOUT_MS = 120_000;
   const SKIPPED_RETRY_MS = 1_000;
@@ -30,6 +41,8 @@
   let cache = {};        // handle(lower) -> { h, n, l, v, t, b }
   const pendingLookups = new Map(); // handle -> posts using the current request
   const lookupRetries = new Map(); // handle -> retry time and status
+  const refreshing = new Set(); // handles with a background recheck in flight
+  const refreshRetryAt = new Map(); // handle -> earliest next recheck after a failure
   let dirty = false;
   let myHandle = null;
 
@@ -43,25 +56,36 @@
       if (cb) { waiting.delete(id); cb(res); }
     } catch (_) {}
   });
-  function ask(type, handle) {
+  function ask(type, handle, { priority = LOOKUP_PRIORITY.NEW, timeoutMs = BRIDGE_TIMEOUT_MS } = {}) {
     return new Promise(resolve => {
       const id = ++reqId;
       const timer = setTimeout(() => {
         waiting.delete(id);
         if (type === 'lookup') {
-          console.debug('[Country Filter for X] No reply to account check', { waitMs: BRIDGE_TIMEOUT_MS });
+          console.debug('[Country Filter for X] No reply to account check', { waitMs: timeoutMs, priority });
         }
         resolve({ error: 'timeout' });
-      }, BRIDGE_TIMEOUT_MS);
+      }, timeoutMs);
       waiting.set(id, res => {
         clearTimeout(timer);
         resolve(res);
       });
-      window.dispatchEvent(new CustomEvent('xcf-req', { detail: JSON.stringify({ id, type, handle }) }));
+      window.dispatchEvent(new CustomEvent('xcf-req', { detail: JSON.stringify({ id, type, handle, priority }) }));
     });
   }
 
   // ---------- storage ----------
+  function isStale(entry) {
+    const maxAge = entry.l ? KNOWN_LOCATION_MAX_AGE_MS : NO_LOCATION_MAX_AGE_MS;
+    return Date.now() - (entry.t || 0) >= maxAge;
+  }
+
+  function storeAccount(key, res) {
+    const old = cache[key] || {};
+    cache[key] = { h: res.handle, n: res.name, l: res.loc, v: res.via, t: Date.now(), b: old.b || 0 };
+    saveSoon();
+  }
+
   function saveSoon() {
     if (dirty) return;
     dirty = true;
@@ -269,10 +293,8 @@
     const res = await ask('lookup', handle);
     pendingLookups.delete(key);
     if (res?.ok) {
-      const old = cache[key] || {};
-      cache[key] = { h: res.handle, n: res.name, l: res.loc, v: res.via, t: Date.now(), b: old.b || 0 };
+      storeAccount(key, res);
       lookupRetries.delete(key);
-      saveSoon();
     } else if (res?.error === 'skipped') {
       lookupRetries.set(key, { at: Date.now() + SKIPPED_RETRY_MS, status: LOOKUP_STATUS.WAITING });
     } else if (res?.error === 'ratelimit') {
@@ -289,6 +311,23 @@
       if (res?.ok) finishArticle(art);
       else showLookupStatus(art, lookupRetries.get(key).status);
     }
+  }
+
+  // Rechecks an expired entry in the background. Posts keep using the old entry
+  // meanwhile, so a filtered account doesn't reappear while lookups are paused.
+  async function refreshAccount(handle) {
+    const key = handle.toLowerCase();
+    if (refreshing.has(key) || (refreshRetryAt.get(key) || 0) > Date.now()) return;
+    refreshing.add(key);
+    const res = await ask('lookup', handle, { priority: LOOKUP_PRIORITY.REFRESH, timeoutMs: REFRESH_BRIDGE_TIMEOUT_MS });
+    refreshing.delete(key);
+    if (!res?.ok) { refreshRetryAt.set(key, Date.now() + REFRESH_RETRY_MS); return; }
+    refreshRetryAt.delete(key);
+    storeAccount(key, res);
+    // The location may have changed, so redo every post by this author.
+    document.querySelectorAll('article[data-testid="tweet"]').forEach(art => {
+      if (art.dataset.xcfH?.toLowerCase() === key) apply(art);
+    });
   }
 
   function finishArticle(article) {
@@ -332,12 +371,10 @@
       } else if (art.dataset.xcfDone === '1') continue;
       const key = handle.toLowerCase();
       const entry = cache[key];
-      if (entry && Date.now() - (entry.t || 0) < CACHE_DAYS * 86400000) {
+      if (entry) {
         finishArticle(art);
-      } else {
-        if (entry) delete cache[key]; // stale, refresh
-        if (!art.__xcfWatched) { art.__xcfWatched = true; viewport.observe(art); }
-      }
+        if (isStale(entry)) refreshAccount(handle);
+      } else if (!art.__xcfWatched) { art.__xcfWatched = true; viewport.observe(art); }
     }
   }
 
