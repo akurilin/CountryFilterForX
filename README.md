@@ -1,26 +1,25 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/techygeekshome/CountryFilterForX/main/icons/icon128.png" alt="Country Filter for X logo" width="96" height="96">
+<img src="icons/icon128.png" alt="Country Filter for X logo" width="96" height="96">
 
 # Country Filter for X
 
 **Hide or blur X posts and replies from the countries and regions you choose, using X's own "Account based in" info.**
 
-[![Upstream release](https://img.shields.io/github/v/release/techygeekshome/CountryFilterForX?label=upstream%20release&color=4c9bff)](https://github.com/techygeekshome/CountryFilterForX/releases)
 [![Platform](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge%20%7C%20Firefox-0078d4)](#%EF%B8%8F-download--install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3fb950)](LICENSE)
-[![Made by TechyGeeksHome](https://img.shields.io/badge/made%20by-TechyGeeksHome-b191f2)](https://techygeekshome.info)
-[![Support on Ko-fi](https://img.shields.io/badge/support-Ko--fi-ff5e5b)](https://ko-fi.com/techygeekshome)
 
-[Download](#%EF%B8%8F-download--install) · [Features](#-what-it-does) · [Privacy](#-privacy) · [Full guide](https://techygeekshome.info/browser-extensions/country-filter-for-x/) · [License](#-license)
+[Download](#%EF%B8%8F-download--install) · [Features](#-what-it-does) · [Privacy](#-privacy) · [Origin](#-origin) · [License](#-license)
 
 </div>
 
-This is a fork of [Country Filter for X by TechyGeeksHome](https://github.com/techygeekshome/CountryFilterForX), released under [GPL-3.0](LICENSE). Modified on November 18, 2026 to show the status of location checks, improve retries, and clarify the Hide and Blur controls.
+A standalone fork of [Country Filter for X](https://github.com/techygeekshome/CountryFilterForX) by TechyGeeksHome. See [Origin](#-origin).
 
 ---
 
 ## 🎬 See it in action
+
+Demo of the original extension. This fork looks and works the same way.
 
 [![Country Filter for X demo video](https://img.youtube.com/vi/Eq6_1ePb6TY/maxresdefault.jpg)](https://www.youtube.com/watch?v=Eq6_1ePb6TY)
 
@@ -28,17 +27,15 @@ This is a fork of [Country Filter for X by TechyGeeksHome](https://github.com/te
 
 Hide X posts and replies from the countries or regions you choose. X shows where every account is based on its "About this account" page, and Country Filter for X uses that right on your feed.
 
-The full guide, with every step explained, is on [TechyGeeksHome](https://techygeekshome.info/browser-extensions/country-filter-for-x/).
-
 ## 📸 Screenshots
 
 <p float="left">
-  <img src="https://raw.githubusercontent.com/techygeekshome/CountryFilterForX/main/screenshots/screenshot-1-feed.png" width="49%" />
-  <img src="https://raw.githubusercontent.com/techygeekshome/CountryFilterForX/main/screenshots/screenshot-2-popup.png" width="49%" />
+  <img src="screenshots/screenshot-1-feed.png" width="49%" />
+  <img src="screenshots/screenshot-2-popup.png" width="49%" />
 </p>
 <p float="left">
-  <img src="https://raw.githubusercontent.com/techygeekshome/CountryFilterForX/main/screenshots/screenshot-3-counts.png" width="49%" />
-  <img src="https://raw.githubusercontent.com/techygeekshome/CountryFilterForX/main/screenshots/screenshot-4-list.png" width="49%" />
+  <img src="screenshots/screenshot-3-counts.png" width="49%" />
+  <img src="screenshots/screenshot-4-list.png" width="49%" />
 </p>
 
 ## ✨ What it does
@@ -64,7 +61,7 @@ X allows about 50 account lookups every 15 minutes. Country Filter for X only lo
 
 ## ⬇️ Download & install
 
-To install this fork, follow [Build it yourself](#build-it-yourself) first. The [upstream release](https://github.com/techygeekshome/CountryFilterForX/releases/latest) contains the original project's packages.
+This fork has no published releases. Follow [Build it yourself](#build-it-yourself) to make the packages below.
 
 | Browser | Download |
 |---|---|
@@ -115,28 +112,20 @@ Open the developer console in the X tab and enable **Verbose** messages. Search 
 
 Country Filter for X has no account, no analytics and no servers. It only talks to x.com, using your own session. Your browser stores your settings, checked accounts and counts of hidden or blurred posts. See [PRIVACY.md](PRIVACY.md).
 
-## ☕ Support
+## 🐛 Issues & contributing
 
-Country Filter for X is free and always will be. If it saved you some time, you can [buy us a coffee on Ko-fi](https://ko-fi.com/techygeekshome). Welcome, but never expected.
+Found a bug or have a request? [Open an issue](https://github.com/akurilin/CountryFilterForX/issues). Pull requests are welcome.
 
-## 🐛 Support & contributing
+## 🌱 Origin
 
-Found a bug or have a request? [Open an issue](https://github.com/techygeekshome/CountryFilterForX/issues) or [get in touch](https://techygeekshome.info/contact/). Pull requests are welcome.
+This project started as [Country Filter for X](https://github.com/techygeekshome/CountryFilterForX), made by [TechyGeeksHome](https://techygeekshome.info). The original's full guide is on [TechyGeeksHome](https://techygeekshome.info/browser-extensions/country-filter-for-x/).
+
+This fork was split off in November 2026 and is maintained separately. Changes since then include location-check status icons, better retries, clearer Hide and Blur controls, and highlighting filter matches on opened posts. Report problems with this fork here, not upstream.
 
 ## 📄 License
 
-GPL-3.0. Free for everyone, including commercial use.
+GPL-3.0, the same as the original. See [LICENSE](LICENSE).
 
-Country Filter for X is an independent tool made by [TechyGeeksHome](https://techygeekshome.info). It isn't made by or connected to X Corp.
+Original work © 2026 TechyGeeksHome. Modifications © 2026 Alexandr Kurilin.
 
-© 2026 TechyGeeksHome.
-
----
-
-<div align="center">
-
-Made with ❤️ by [**TechyGeeksHome**](https://techygeekshome.info)
-
-[Website](https://techygeekshome.info) · [YouTube](https://www.youtube.com/channel/UCtEuFj1SMLiuRoucD1hv8dA) · [X](https://x.com/TechyGeeks1) · [Instagram](https://www.instagram.com/andrewarmstrongtgh/)
-
-</div>
+Country Filter for X is an independent tool. It isn't made by or connected to X Corp.

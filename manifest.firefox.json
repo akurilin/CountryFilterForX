@@ -55,7 +55,7 @@
       "run_at": "document_start"
     }
   ],
-  "homepage_url": "https://techygeekshome.info/browser-extensions/country-filter-for-x/",
+  "homepage_url": "https://github.com/akurilin/CountryFilterForX",
   "browser_specific_settings": {
     "gecko": {
       "id": "country-filter-x@techygeekshome.info",
