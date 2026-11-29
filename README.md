@@ -18,14 +18,6 @@ A standalone fork of [Country Filter for X](https://github.com/techygeekshome/Co
 
 ---
 
-## 🎬 See it in action
-
-Demo of the original extension. This fork looks and works the same way.
-
-[![Country Filter for X demo video](https://img.youtube.com/vi/Eq6_1ePb6TY/maxresdefault.jpg)](https://www.youtube.com/watch?v=Eq6_1ePb6TY)
-
----
-
 Hide X posts and replies from the countries or regions you choose. X shows where every account is based on its "About this account" page, and Country Filter for X uses that right on your feed.
 
 ## 📸 Screenshots
