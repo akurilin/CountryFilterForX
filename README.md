@@ -6,6 +6,7 @@
 
 **Hide or blur X posts and replies from the countries and regions you choose, using X's own "Account based in" info.**
 
+[![Latest release](https://img.shields.io/github/v/release/akurilin/CountryFilterForX?label=release&color=4c9bff)](https://github.com/akurilin/CountryFilterForX/releases/latest)
 [![Platform](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge%20%7C%20Firefox-0078d4)](#%EF%B8%8F-download--install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3fb950)](LICENSE)
 
@@ -61,34 +62,48 @@ X allows about 50 account lookups every 15 minutes. Country Filter for X only lo
 
 ## ⬇️ Download & install
 
-This fork has no published releases. Follow [Build it yourself](#build-it-yourself) to make the packages below.
-
 | Browser | Download |
 |---|---|
-| Chrome, Brave, Opera, Vivaldi | `CountryFilterForX-chrome.zip` |
-| Microsoft Edge | `CountryFilterForX-edge.zip` |
-| Firefox (128 or newer) | `CountryFilterForX-firefox.zip` |
+| Chrome, Edge, Brave, Opera, Vivaldi | [**CountryFilterForX-chrome.zip**](https://github.com/akurilin/CountryFilterForX/releases/latest/download/CountryFilterForX-chrome.zip) |
+| Firefox (128 or newer) | [**CountryFilterForX-firefox.zip**](https://github.com/akurilin/CountryFilterForX/releases/latest/download/CountryFilterForX-firefox.zip) |
 
-`CountryFilterForX.zip` is the same package as the Chrome and Edge downloads.
+These links always download the newest version. Older versions are on the [Releases page](https://github.com/akurilin/CountryFilterForX/releases).
 
 ### Chrome, Edge, Brave, Opera and Vivaldi
 
-1. Unzip the download somewhere you'll keep it.
-2. Open `chrome://extensions` (or `edge://extensions`).
-3. Turn on **Developer mode**.
-4. Click **Load unpacked** and pick the `country-filter-for-x` folder.
-5. Refresh x.com.
+1. Download **CountryFilterForX-chrome.zip** from the table above.
+2. Unzip it. On Windows, right-click the file, choose **Extract All**, then click **Extract**. On a Mac, double-click it. You now have a folder called `CountryFilterForX-chrome`.
+3. Move that folder somewhere you'll keep it, such as your Documents folder. Don't delete it later: the browser loads the extension from this folder every time it starts.
+4. Open a new tab and go to `chrome://extensions` (in Edge, `edge://extensions`).
+5. Turn on **Developer mode**. In Chrome the switch is in the top-right corner. In Edge it's in the left-hand menu.
+6. Click **Load unpacked** and select the `CountryFilterForX-chrome` folder.
+7. Refresh any open x.com tabs.
+
+The browser may warn you about developer mode extensions. That's expected for extensions installed from outside the Chrome Web Store.
+
+#### Updating to a new version
+
+The browser won't update this extension by itself. To update and keep your settings:
+
+1. Download and unzip the new **CountryFilterForX-chrome.zip**.
+2. Open the new folder, select everything inside it, and copy it into your existing `CountryFilterForX-chrome` folder. Choose **Replace** when asked.
+3. Go to `chrome://extensions` and click the circular reload arrow on Country Filter for X.
+
+Don't remove the extension and load a different folder instead. That starts it fresh, without your settings or checked accounts.
 
 ### Firefox
 
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and pick `CountryFilterForX-firefox.zip`.
+1. Download **CountryFilterForX-firefox.zip** from the table above. Don't unzip it.
+2. Open a new tab and go to `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on** and select the zip.
 
-Firefox removes temporary add-ons when it closes.
+Firefox removes temporary add-ons when it closes, so repeat these steps after restarting Firefox.
 
 ### Build it yourself
 
-The code in this repo is the Chromium version. `manifest.firefox.json` is the Firefox manifest. Run `./build.sh` to make every package in `dist/`.
+For developers. The code in this repo is the Chromium version, and `manifest.firefox.json` is the Firefox manifest. Run `./build.sh` to make both packages in `dist/`.
+
+To publish a new version, raise `version` in both `manifest.json` and `manifest.firefox.json` and push to `main`. The [Release workflow](.github/workflows/release.yml) builds both packages and publishes them as a GitHub release.
 
 ## 🧭 How to use
 

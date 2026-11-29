@@ -1,0 +1,88 @@
+# Publishes a GitHub release with ready-to-install zips whenever the extension
+# version goes up on main. Ordinary commits don't release anything:
+#
+#   push to main ──> version in manifests ──> tag v<version> exists? ──yes──> stop
+#                                                    │ no
+#                                                    v
+#                                    ./build.sh ──> release v<version> + zips
+#
+# The README links to releases/latest/download/<zip>, so those links always
+# point at the newest release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json, manifest.firefox.json]
+  workflow_dispatch: # lets you re-run it by hand from the Actions tab
+
+permissions:
+  contents: write # create tags and releases
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, for the release notes
+
+      # Both manifests must agree, otherwise Chrome and Firefox users would get
+      # different versions under the same release.
+      - name: Read version
+        id: version
+        run: |
+          chrome=$(jq -r .version manifest.json)
+          firefox=$(jq -r .version manifest.firefox.json)
+          if [ "$chrome" != "$firefox" ]; then
+            echo "::error::manifest.json is $chrome but manifest.firefox.json is $firefox"
+            exit 1
+          fi
+          echo "version=$chrome" >> "$GITHUB_OUTPUT"
+          echo "tag=v$chrome" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version is already released
+        id: check
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::notice::$TAG already exists, nothing to release"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build packages
+        if: steps.check.outputs.skip != 'true'
+        run: ./build.sh
+
+      # Notes: an install pointer, then every commit since the previous tag.
+      - name: Write release notes
+        if: steps.check.outputs.skip != 'true'
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          {
+            echo "## Install"
+            echo
+            echo "Download the zip for your browser under **Assets** below, then follow the [install steps]($REPO_URL#%EF%B8%8F-download--install)."
+            echo
+            echo "- Chrome, Edge, Brave, Opera, Vivaldi: \`CountryFilterForX-chrome.zip\`"
+            echo "- Firefox: \`CountryFilterForX-firefox.zip\`"
+            echo
+            echo "## Changes"
+            echo
+            git log --no-merges --format='- %s' ${prev:+$prev..}HEAD
+          } > notes.md
+
+      - name: Publish release
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$TAG" dist/*.zip \
+            --target "$GITHUB_SHA" \
+            --title "Country Filter for X $VERSION" \
+            --notes-file notes.md

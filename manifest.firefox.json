@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Country Filter for X",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Hide or blur X posts and replies from the countries and regions you choose, using X's own \"Account based in\" info.",
   "permissions": [
     "storage"
