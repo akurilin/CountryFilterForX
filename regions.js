@@ -104,6 +104,52 @@
     return place;
   }
 
-  const api = { GROUPS, REGION_NAMES: Object.keys(GROUPS), COUNTRIES, matchesEntry, matchesAny, viaPlace, norm };
+  // ---------- flags ----------
+  // Country name -> flag emoji, e.g. "Japan" -> JP -> 🇯🇵. Names come from the
+  // browser's own ISO 3166 list (Intl.DisplayNames), plus the spellings below
+  // where X or this file differ from it. Regions such as "Africa" get no flag.
+  const FLAG_ALIASES = {
+    'uk': 'GB', 'us': 'US', 'usa': 'US', 'uae': 'AE', 'turkey': 'TR', 'turkiye': 'TR',
+    'czech republic': 'CZ', 'ivory coast': 'CI', 'cabo verde': 'CV', 'swaziland': 'SZ',
+    'east timor': 'TL', 'the gambia': 'GM', 'macau': 'MO', 'palestine': 'PS',
+    'congo': 'CG', 'republic of the congo': 'CG', 'dr congo': 'CD',
+    'democratic republic of the congo': 'CD', 'saint vincent and the grenadines': 'VC'
+  };
+  const LETTER_A = 65;                    // 'A'
+  const REGIONAL_INDICATOR_A = 0x1F1E6;   // 🇦; a flag is two of these, e.g. J+P
+  let flagCodes = null;                   // flagKey(name) -> ISO code, built on first use
+
+  // Folds spelling differences: "St. Kitts & Nevis" -> "saint kitts and nevis",
+  // "Myanmar (Burma)" -> "myanmar", "Hong Kong SAR China" -> "hong kong".
+  function flagKey(name) {
+    return norm(name).replace(/[’‘]/g, "'").replace(/\s*\(.*?\)/g, '').replace(/ sar china$/, '')
+      .replace(/&/g, 'and').replace(/^st\.? /, 'saint ').replace(/\s+/g, ' ').trim();
+  }
+
+  function buildFlagCodes() {
+    const codes = { ...FLAG_ALIASES };
+    try {
+      const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+      for (let a = 0; a < 26; a++) {
+        for (let b = 0; b < 26; b++) {
+          const code = String.fromCharCode(LETTER_A + a, LETTER_A + b);
+          // Skip retired codes the browser maps to a newer one (BU -> MM for Myanmar).
+          if (Intl.getCanonicalLocales('und-' + code)[0] !== 'und-' + code) continue;
+          const name = names.of(code);
+          if (name && !(flagKey(name) in codes)) codes[flagKey(name)] = code;
+        }
+      }
+    } catch (_) { /* no Intl region names: aliases only */ }
+    return codes;
+  }
+
+  function flagFor(name) {
+    if (!name) return '';
+    flagCodes = flagCodes || buildFlagCodes();
+    const code = flagCodes[flagKey(name)];
+    return code ? String.fromCodePoint(...[...code].map(c => REGIONAL_INDICATOR_A + c.charCodeAt(0) - LETTER_A)) : '';
+  }
+
+  const api = { GROUPS, REGION_NAMES: Object.keys(GROUPS), COUNTRIES, matchesEntry, matchesAny, viaPlace, norm, flagFor };
   (typeof window !== 'undefined' ? window : self).XCF_REGIONS = api;
 })();

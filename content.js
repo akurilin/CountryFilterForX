@@ -181,11 +181,17 @@
     article.querySelectorAll('.xcf-tag').forEach(n => n.remove());
   }
 
+  // "🇯🇵 Japan", "🇯🇵 Japan · via 🇺🇸 United States", or "Africa" (regions have no flag).
+  function withFlag(place) {
+    const flag = R.flagFor(place);
+    return flag ? flag + ' ' + place : place;
+  }
+
   function tagText(entry) {
     const parts = [];
-    if (entry.l) parts.push(entry.l);
+    if (entry.l) parts.push(withFlag(entry.l));
     const place = R.viaPlace(entry.v);
-    if (place && R.norm(place) !== R.norm(entry.l)) parts.push('via ' + place);
+    if (place && R.norm(place) !== R.norm(entry.l)) parts.push('via ' + withFlag(place));
     return parts.join(' · ');
   }
 
