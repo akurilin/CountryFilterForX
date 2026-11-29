@@ -99,13 +99,6 @@ Don't remove the extension and load a different folder instead. That starts it f
 
 Firefox removes temporary add-ons when it closes, so repeat these steps after restarting Firefox.
 
-## 🧭 How to use
-
-1. Sign in to x.com and scroll your feed for a minute. Location tags appear next to names.
-2. Click the Country Filter for X icon. Select a region, a place under **Seen on your feed**, or search for a country and select it.
-3. Select **Hide** or **Blur**. The extension applies that choice to posts from the selected places.
-4. Click **Collected accounts** to see every account it has checked, and block any you want.
-
 ## 🔒 Privacy
 
 Country Filter for X has no account, no analytics and no servers. It only talks to x.com, using your own session. Your browser stores your settings, checked accounts and counts of hidden or blurred posts. See [PRIVACY.md](PRIVACY.md).
