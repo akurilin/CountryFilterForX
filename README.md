@@ -99,29 +99,12 @@ Don't remove the extension and load a different folder instead. That starts it f
 
 Firefox removes temporary add-ons when it closes, so repeat these steps after restarting Firefox.
 
-### Build it yourself
-
-For developers. The code in this repo is the Chromium version, and `manifest.firefox.json` is the Firefox manifest. Run `./build.sh` to make both packages in `dist/`.
-
-To publish a new version, raise `version` in both `manifest.json` and `manifest.firefox.json` and push to `main`. The [Release workflow](.github/workflows/release.yml) builds both packages and publishes them as a GitHub release.
-
 ## 🧭 How to use
 
 1. Sign in to x.com and scroll your feed for a minute. Location tags appear next to names.
 2. Click the Country Filter for X icon. Select a region, a place under **Seen on your feed**, or search for a country and select it.
 3. Select **Hide** or **Blur**. The extension applies that choice to posts from the selected places.
 4. Click **Collected accounts** to see every account it has checked, and block any you want.
-
-## ⚙️ How it works
-
-- `page.js` runs inside x.com, so lookups use your own signed-in session, the same way x.com does. It asks X for the "About this account" details (Account based in, Connected via) of accounts whose posts are on your screen.
-- `content.js` watches the feed, adds the location tags and hides or blurs posts that match your choices.
-- `regions.js` maps countries to regions, so ticking a region also matches its countries.
-- The Collected accounts page (`list.html`) asks your open x.com tab to block an account only when you click Block.
-
-### Diagnose slow account checks
-
-Open the developer console in the X tab and enable **Verbose** messages. Search for `Country Filter for X`. Each check records its time in the queue, request time, result, and any rate-limit pause. The logs stay in the tab and omit account handles and credentials.
 
 ## 🔒 Privacy
 
