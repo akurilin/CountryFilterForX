@@ -22,7 +22,12 @@
   const NOT_FOUND_RETRY_MS = 60 * 60_000;
   const SPINNER_SPOKES = 8;
   const AUTHOR_HEADER = '[data-testid="User-Name"]';
+  const QUOTED_POST = '[data-slot="embedded-tweet-frame"], .embedded-tweet';
   const PROFILE_PATH = /^\/([A-Za-z0-9_]{1,15})$/;
+  const RESERVED_PATHS = new Set([
+    'home', 'explore', 'notifications', 'messages', 'search', 'settings',
+    'compose', 'login', 'logout', 'signup', 'tos', 'privacy', 'i', 'jobs', 'lists', 'bookmarks'
+  ]);
   const LOOKUP_STATUS = {
     PENDING: { text: '', label: 'Checking account location' },
     WAITING: { text: 'Waiting to retry', label: 'Waiting to retry the location check' },
@@ -144,41 +149,109 @@
   }
 
   // ---------- DOM ----------
+  function isQuotedArticle(article) {
+    return Boolean(article.parentElement?.closest('article') || article.closest(QUOTED_POST));
+  }
+
+  function owns(article, el) {
+    return Boolean(el) && el.closest('article') === article && !el.closest(QUOTED_POST);
+  }
+
+  function tweetArticles(root = document) {
+    if (!root.querySelectorAll) return [];
+    const legacy = root.querySelectorAll('article[data-testid="tweet"]');
+    if (legacy.length) return legacy;
+    const out = [];
+    for (const art of root.querySelectorAll('article')) {
+      if (!isQuotedArticle(art)) out.push(art);
+    }
+    return out;
+  }
+
+  function profileHandleFromLink(link) {
+    const m = link?.getAttribute('href')?.match(PROFILE_PATH);
+    if (!m) return null;
+    return RESERVED_PATHS.has(m[1].toLowerCase()) ? null : m[1];
+  }
+
   function authorLink(header) {
-    return Array.from(header.querySelectorAll('a[href^="/"]'))
-      .find(link => PROFILE_PATH.test(link.getAttribute('href')));
+    const links = Array.from(header.querySelectorAll('a[href^="/"]'))
+      .filter(link => Boolean(profileHandleFromLink(link)));
+    // Prefer the display-name link over the avatar link (which wraps an <img>).
+    return links.find(link => !link.querySelector('img')) || links[0] || null;
+  }
+
+  function authorHeader(article) {
+    const legacy = article.querySelector(AUTHOR_HEADER);
+    if (legacy && owns(article, legacy)) return legacy;
+    // x-web feed posts and replies wrap author + timestamp in .x-middot-group.
+    for (const group of article.querySelectorAll('.x-middot-group')) {
+      if (owns(article, group) && authorLink(group)) return group;
+    }
+    // x-web focal/opened posts use a stacked header with display name + @handle links.
+    for (const link of article.querySelectorAll('a[href^="/"]')) {
+      if (!owns(article, link)) continue;
+      const handle = profileHandleFromLink(link);
+      if (!handle) continue;
+      if (link.textContent.trim().toLowerCase() !== '@' + handle.toLowerCase()) continue;
+      const container = link.parentElement?.parentElement;
+      if (!container || !owns(article, container)) continue;
+      const sameHref = Array.from(container.querySelectorAll('a[href^="/"]'))
+        .filter(a => a.getAttribute('href')?.toLowerCase() === '/' + handle.toLowerCase());
+      if (sameHref.length >= 2) return container;
+    }
+    return null;
   }
 
   function authorHandle(article) {
-    const header = article.querySelector(AUTHOR_HEADER);
+    const header = authorHeader(article);
     const link = header && authorLink(header);
-    return link ? link.getAttribute('href').slice(1) : null;
+    return profileHandleFromLink(link);
   }
 
   function findMyHandle() {
-    const a = document.querySelector('[data-testid="AppTabBar_Profile_Link"]');
-    const m = a?.getAttribute('href')?.match(PROFILE_PATH);
-    if (m) myHandle = m[1].toLowerCase();
+    const direct = document.querySelector('[data-testid="AppTabBar_Profile_Link"], a[aria-label="Profile"][href^="/"]');
+    const directHandle = profileHandleFromLink(direct);
+    if (directHandle) { myHandle = directHandle.toLowerCase(); return; }
+    for (const link of document.querySelectorAll('a[href^="/"]')) {
+      if (link.closest('article')) continue;
+      if (link.textContent.trim() === 'Profile') {
+        const handle = profileHandleFromLink(link);
+        if (handle) { myHandle = handle.toLowerCase(); return; }
+      }
+    }
   }
 
   function isOpenedPost(article) {
-    return article.getAttribute('tabindex') === '-1' && /\/status\//.test(location.pathname);
+    if (!/\/status\//.test(location.pathname)) return false;
+    if (article.getAttribute('tabindex') === '-1') return true;
+    const parent = article.parentElement;
+    return Boolean(parent && parent.getAttribute('tabindex') === '-1' && parent.getAttribute('role') !== 'link');
+  }
+
+  function feedCell(article) {
+    const legacy = article.closest('[data-testid="cellInnerDiv"]');
+    if (legacy) return legacy;
+    const parent = article.parentElement;
+    if (parent && parent.matches('[role="link"][data-navigation-stop], [role="link"][data-href]')) return parent;
+    return null;
   }
 
   function tagRow(article, header) {
     if (!isOpenedPost(article) && getComputedStyle(header).flexDirection !== 'column') return header;
-    // In a stacked header, the first profile link holds the display name.
+    // In a stacked header, the first non-avatar profile link holds the display name.
     const name = authorLink(header);
     if (!name) return header;
     return name.parentElement === header ? name : name.parentElement;
   }
 
   function clear(article) {
-    const cell = article.closest('[data-testid="cellInnerDiv"]');
+    const cell = feedCell(article);
     if (cell && cell.dataset.xcfHidden) { cell.style.display = ''; delete cell.dataset.xcfHidden; }
+    if (article.dataset.xcfHidden) { article.style.display = ''; delete article.dataset.xcfHidden; }
     article.classList.remove('xcf-blurred');
     article.querySelectorAll(':scope > .xcf-cover').forEach(n => n.remove());
-    article.querySelectorAll('.xcf-tag').forEach(n => n.remove());
+    article.querySelectorAll('.xcf-tag').forEach(n => { if (owns(article, n)) n.remove(); });
   }
 
   // "🇯🇵 Japan", "🇯🇵 Japan · via 🇺🇸 United States", or "Africa" (regions have no flag).
@@ -197,7 +270,7 @@
 
   function addTag(article, text, title, { status, highlight = false } = {}) {
     if (!settings.showTags) return;
-    const header = article.querySelector(AUTHOR_HEADER);
+    const header = authorHeader(article);
     if (!header) return;
     const row = tagRow(article, header);
     const previous = header.querySelector('.xcf-tag');
@@ -256,9 +329,9 @@
     if (!why || opened || article.dataset.xcfShown === handle) return;
 
     if (settings.mode === 'hide') {
-      const cell = article.closest('[data-testid="cellInnerDiv"]');
+      const cell = feedCell(article);
       if (cell) { cell.style.display = 'none'; cell.dataset.xcfHidden = '1'; }
-      else article.style.display = 'none';
+      else { article.style.display = 'none'; article.dataset.xcfHidden = '1'; }
     } else {
       article.classList.add('xcf-blurred');
       const cover = document.createElement('div');
@@ -331,7 +404,7 @@
     refreshRetryAt.delete(key);
     storeAccount(key, res);
     // The location may have changed, so redo every post by this author.
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(art => {
+    tweetArticles(document).forEach(art => {
       if (art.dataset.xcfH?.toLowerCase() === key) apply(art);
     });
   }
@@ -359,14 +432,14 @@
 
   // Retry on-screen posts whose lookup was deferred (rate limit, skipped).
   setInterval(() => {
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(art => {
+    tweetArticles(document).forEach(art => {
       if (art.__xcfWatched) { viewport.unobserve(art); viewport.observe(art); }
     });
   }, 20000);
 
   function scan(root) {
     if (!settings.enabled) return;
-    const arts = root.querySelectorAll ? root.querySelectorAll('article[data-testid="tweet"]') : [];
+    const arts = tweetArticles(root);
     for (const art of arts) {
       const handle = authorHandle(art);
       if (!handle) continue;
@@ -385,7 +458,7 @@
   }
 
   function reapplyAll() {
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(art => {
+    tweetArticles(document).forEach(art => {
       if (!settings.enabled) { clear(art); return; }
       if (art.dataset.xcfH) apply(art);
     });

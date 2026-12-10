@@ -6,17 +6,35 @@
 
   // Public bearer token used by the x.com web app itself.
   const WEB_BEARER = 'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
-  let queryId = 'XRqGa7EeokUU5kppkh13EA'; // AboutAccountQuery (updated automatically if X changes it)
+  const API_HOST = location.hostname.endsWith('twitter.com') ? 'https://api.twitter.com' : 'https://api.x.com';
+  const ENDPOINTS = [
+    { base: '/i/api/graphql', queryId: '73d-BZMyu0knQAljgKbJuQ', relayLoggedIn: true },
+    { base: `${API_HOST}/graphql`, queryId: '73d-BZMyu0knQAljgKbJuQ', relayLoggedIn: true },
+    { base: '/i/api/graphql', queryId: 'XRqGa7EeokUU5kppkh13EA', relayLoggedIn: false }
+  ];
+  let endpointIdx = 0;
   let captured = null;
 
   const KEEP = ['authorization', 'x-csrf-token', 'x-twitter-active-user', 'x-twitter-auth-type', 'x-twitter-client-language'];
 
+  function promoteEndpoint(base, queryId, relayLoggedIn) {
+    const existing = ENDPOINTS.findIndex(e => e.base === base && e.queryId === queryId);
+    if (existing >= 0) {
+      const [ep] = ENDPOINTS.splice(existing, 1);
+      ENDPOINTS.unshift(ep);
+    } else {
+      ENDPOINTS.unshift({ base, queryId, relayLoggedIn });
+    }
+    endpointIdx = 0;
+  }
+
   function capture(url, rawHeaders) {
     try {
       url = String(url || '');
-      if (!url.includes('/i/api/')) return;
-      const m = url.match(/graphql\/([\w-]+)\/AboutAccountQuery/);
-      if (m) queryId = m[1];
+      const isApi = url.includes('/i/api/') || /^https:\/\/api\.(?:x|twitter)\.com\//.test(url);
+      if (!isApi) return;
+      const m = url.match(/(https:\/\/api\.(?:x|twitter)\.com\/graphql|\/i\/api\/graphql)\/([\w-]+)\/AboutAccountQuery/);
+      if (m) promoteEndpoint(m[1], m[2], url.includes('__relay_internal__'));
       if (!rawHeaders) return;
       const h = {};
       if (rawHeaders instanceof Headers) rawHeaders.forEach((v, k) => { h[k.toLowerCase()] = v; });
@@ -65,6 +83,7 @@
   const MAX_CONCURRENT = 1;
   const GAP_MS = 1200;
   const LOOKUP_TIMEOUT_MS = 15_000;
+  const HTTP_BAD_REQUEST = 400;
   const HTTP_UNAUTHORIZED = 401;
   const HTTP_FORBIDDEN = 403;
   const HTTP_NOT_FOUND = 404;
@@ -114,40 +133,66 @@
     try {
       const h = headers();
       if (!h) return { error: 'auth' };
-      const vars = encodeURIComponent(JSON.stringify({ screenName: handle }));
-      const r = await origFetch.call(window, `/i/api/graphql/${queryId}/AboutAccountQuery?variables=${vars}`, {
-        method: 'GET', credentials: 'include', headers: { ...h, 'accept-language': 'en-US,en;q=0.9' }, signal
-      });
-      const { status } = r;
-      const resetAt = Number(r.headers.get('x-rate-limit-reset')) * 1000;
-      if (status === HTTP_TOO_MANY_REQUESTS) {
-        rateLimitedUntil = resetAt > Date.now() ? resetAt : Date.now() + RATE_LIMIT_FALLBACK_MS;
-        quotaLeft = 0; quotaResetAt = rateLimitedUntil;
-        return { error: 'ratelimit', status, until: rateLimitedUntil };
+      let lastResult = { error: 'network' };
+      for (let attempt = 0; attempt < ENDPOINTS.length; attempt++) {
+        const idx = (endpointIdx + attempt) % ENDPOINTS.length;
+        const ep = ENDPOINTS[idx];
+        const varObj = ep.relayLoggedIn
+          ? { screenName: handle, __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true }
+          : { screenName: handle };
+        const vars = encodeURIComponent(JSON.stringify(varObj));
+        let r;
+        try {
+          r = await origFetch.call(window, `${ep.base}/${ep.queryId}/AboutAccountQuery?variables=${vars}`, {
+            method: 'GET', credentials: 'include', headers: { ...h, 'accept-language': 'en-US,en;q=0.9' }, signal
+          });
+        } catch (err) {
+          if (signal.aborted) return { error: 'request-timeout' };
+          lastResult = { error: 'network' };
+          continue;
+        }
+        const { status } = r;
+        const resetAt = Number(r.headers.get('x-rate-limit-reset')) * 1000;
+        if (status === HTTP_TOO_MANY_REQUESTS) {
+          rateLimitedUntil = resetAt > Date.now() ? resetAt : Date.now() + RATE_LIMIT_FALLBACK_MS;
+          quotaLeft = 0; quotaResetAt = rateLimitedUntil;
+          return { error: 'ratelimit', status, until: rateLimitedUntil };
+        }
+        // Pause when X reports one check left to avoid using its full quota.
+        const remaining = r.headers.get('x-rate-limit-remaining');
+        if (remaining !== null && resetAt > Date.now()) { quotaLeft = Number(remaining); quotaResetAt = resetAt; }
+        if (remaining !== null && Number(remaining) <= 1 && resetAt > Date.now()) rateLimitedUntil = resetAt;
+        if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
+          captured = null;
+          return { error: 'auth', status };
+        }
+        if (status === HTTP_NOT_FOUND || status === HTTP_BAD_REQUEST) {
+          lastResult = { error: status === HTTP_NOT_FOUND ? 'notfound' : 'network', status };
+          continue;
+        }
+        if (!r.ok) return { error: 'network', status };
+        const data = await r.json();
+        const byName = data && data.data && data.data.user_result_by_screen_name;
+        if (!byName && Array.isArray(data && data.errors) && data.errors.length) {
+          lastResult = { error: 'network', status };
+          continue;
+        }
+        endpointIdx = idx;
+        const user = byName && byName.result;
+        if (!user) return { error: 'notfound', status };
+        const sn = (user.core && user.core.screen_name) || handle;
+        if (sn.toLowerCase() !== key) return { error: 'mismatch', status };
+        const about = user.about_profile || {};
+        return {
+          ok: true,
+          status,
+          handle: sn,
+          name: (user.core && user.core.name) || '',
+          loc: about.account_based_in || '',
+          via: about.source || ''
+        };
       }
-      // Pause when X reports one check left to avoid using its full quota.
-      const remaining = r.headers.get('x-rate-limit-remaining');
-      if (remaining !== null && resetAt > Date.now()) { quotaLeft = Number(remaining); quotaResetAt = resetAt; }
-      if (remaining !== null && Number(remaining) <= 1 && resetAt > Date.now()) rateLimitedUntil = resetAt;
-      if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
-        captured = null;
-        return { error: 'auth', status };
-      }
-      if (!r.ok) return { error: status === HTTP_NOT_FOUND ? 'notfound' : 'network', status };
-      const data = await r.json();
-      const user = data && data.data && data.data.user_result_by_screen_name && data.data.user_result_by_screen_name.result;
-      if (!user) return { error: 'notfound', status };
-      const sn = (user.core && user.core.screen_name) || handle;
-      if (sn.toLowerCase() !== key) return { error: 'mismatch', status };
-      const about = user.about_profile || {};
-      return {
-        ok: true,
-        status,
-        handle: sn,
-        name: (user.core && user.core.name) || '',
-        loc: about.account_based_in || '',
-        via: about.source || ''
-      };
+      return lastResult;
     } catch (_) {
       return { error: signal.aborted ? 'request-timeout' : 'network' };
     }
@@ -181,18 +226,24 @@
   async function block(handle) {
     const h = headers();
     if (!h) return { error: 'auth' };
-    try {
-      const r = await origFetch.call(window, '/i/api/1.1/blocks/create.json', {
-        method: 'POST', credentials: 'include',
-        headers: { ...h, 'content-type': 'application/x-www-form-urlencoded' },
-        body: 'screen_name=' + encodeURIComponent(handle)
-      });
-      if (r.status === HTTP_TOO_MANY_REQUESTS) return { error: 'ratelimit' };
-      if (!r.ok) return { error: 'http ' + r.status };
-      return { ok: true };
-    } catch (e) {
-      return { error: 'network' };
+    const urls = ['/i/api/1.1/blocks/create.json', `${API_HOST}/1.1/blocks/create.json`];
+    let lastStatus = null;
+    for (const url of urls) {
+      try {
+        const r = await origFetch.call(window, url, {
+          method: 'POST', credentials: 'include',
+          headers: { ...h, 'content-type': 'application/x-www-form-urlencoded' },
+          body: 'screen_name=' + encodeURIComponent(handle)
+        });
+        if (r.status === HTTP_TOO_MANY_REQUESTS) return { error: 'ratelimit' };
+        if (r.status === HTTP_NOT_FOUND) { lastStatus = r.status; continue; }
+        if (!r.ok) return { error: 'http ' + r.status };
+        return { ok: true };
+      } catch (_) {
+        lastStatus = null;
+      }
     }
+    return { error: lastStatus ? 'http ' + lastStatus : 'network' };
   }
 
   window.addEventListener('xcf-req', async ev => {

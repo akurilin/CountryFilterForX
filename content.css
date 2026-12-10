@@ -27,6 +27,12 @@
   align-items: center;
 }
 
+/* x-web's .x-middot-group inserts a middot before every child after the first. */
+.x-middot-group > span.xcf-tag::before {
+  content: none !important;
+  padding-inline: 0 !important;
+}
+
 .xcf-tag-status {
   box-sizing: border-box;
   justify-content: center;
